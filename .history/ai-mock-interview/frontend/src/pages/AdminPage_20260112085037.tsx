@@ -1,0 +1,366 @@
+import React, { useEffect, useState } from 'react'
+import { api } from '../services/api'
+import { CheckCircle, XCircle, Clock, BarChart3 } from 'lucide-react'
+
+interface Interview {
+  _id: string
+  userId: { _id: string; name: string; email: string }
+  role: string
+  difficulty: string
+  overallScore: number
+  adminReview: {
+    status: 'pending' | 'approved' | 'rejected'
+    feedback?: string
+    markedAt?: string
+  }
+  createdAt: string
+}
+
+interface Stats {
+  totalPending: number
+  totalApproved: number
+  totalRejected: number
+  totalInterviews: number
+  avgOverallScore: number
+}
+
+function AdminPage() {
+  const [activeTab, setActiveTab] = useState<'pending' | 'reviewed'>('pending')
+  const [interviews, setInterviews] = useState<Interview[]>([])
+  const [stats, setStats] = useState<Stats | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [selectedInterview, setSelectedInterview] = useState<Interview | null>(null)
+  const [feedback, setFeedback] = useState('')
+  const [showReviewModal, setShowReviewModal] = useState(false)
+
+  useEffect(() => {
+    loadData()
+  }, [])
+
+  useEffect(() => {
+    loadInterviews()
+  }, [activeTab])
+
+  const loadData = async () => {
+    try {
+      setLoading(true)
+      await loadInterviews()
+      await loadStats()
+    } catch (error) {
+      console.error('Failed to load admin data:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const loadInterviews = async () => {
+    try {
+      const endpoint =
+        activeTab === 'pending' ? '/api/admin/videos/pending' : '/api/admin/videos/reviewed'
+      const response = await api.get(endpoint)
+      setInterviews(response.data.interviews)
+    } catch (error) {
+      console.error('Failed to load interviews:', error)
+    }
+  }
+
+  const loadStats = async () => {
+    try {
+      const response = await api.get('/api/admin/stats/summary')
+      setStats(response.data.stats)
+    } catch (error) {
+      console.error('Failed to load stats:', error)
+    }
+  }
+
+  const handleOpenReview = (interview: Interview) => {
+    setSelectedInterview(interview)
+    setFeedback(interview.adminReview?.feedback || '')
+    setShowReviewModal(true)
+  }
+
+  const handleMarkInterview = async (status: 'approved' | 'rejected') => {
+    if (!selectedInterview) return
+
+    try {
+      await api.post(`/api/admin/videos/${selectedInterview._id}/mark`, {
+        status,
+        feedback,
+      })
+      setShowReviewModal(false)
+      setFeedback('')
+      loadData()
+    } catch (error) {
+      console.error('Failed to mark interview:', error)
+      alert('Failed to mark interview. Please try again.')
+    }
+  }
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'pending':
+        return 'bg-yellow-100 text-yellow-800'
+      case 'approved':
+        return 'bg-green-100 text-green-800'
+      case 'rejected':
+        return 'bg-red-100 text-red-800'
+      default:
+        return 'bg-gray-100 text-gray-800'
+    }
+  }
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case 'pending':
+        return <Clock className="w-4 h-4" />
+      case 'approved':
+        return <CheckCircle className="w-4 h-4" />
+      case 'rejected':
+        return <XCircle className="w-4 h-4" />
+      default:
+        return null
+    }
+  }
+
+  if (loading && !stats) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="glass rounded-lg p-8">
+        <h1 className="text-4xl font-bold mb-2">Admin Dashboard</h1>
+        <p className="text-gray-600">Review and approve interview submissions</p>
+      </div>
+
+      {/* Stats */}
+      {stats && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="glass rounded-lg p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-gray-600 text-sm">Total Interviews</p>
+                <p className="text-3xl font-bold mt-2">{stats.totalInterviews}</p>
+              </div>
+              <BarChart3 className="w-10 h-10 text-blue-600" />
+            </div>
+          </div>
+
+          <div className="glass rounded-lg p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-gray-600 text-sm">Pending Review</p>
+                <p className="text-3xl font-bold text-yellow-600 mt-2">{stats.totalPending}</p>
+              </div>
+              <Clock className="w-10 h-10 text-yellow-600" />
+            </div>
+          </div>
+
+          <div className="glass rounded-lg p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-gray-600 text-sm">Approved</p>
+                <p className="text-3xl font-bold text-green-600 mt-2">{stats.totalApproved}</p>
+              </div>
+              <CheckCircle className="w-10 h-10 text-green-600" />
+            </div>
+          </div>
+
+          <div className="glass rounded-lg p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-gray-600 text-sm">Rejected</p>
+                <p className="text-3xl font-bold text-red-600 mt-2">{stats.totalRejected}</p>
+              </div>
+              <XCircle className="w-10 h-10 text-red-600" />
+            </div>
+          </div>
+
+          <div className="glass rounded-lg p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-gray-600 text-sm">Avg Score</p>
+                <p className="text-3xl font-bold text-blue-600 mt-2">
+                  {stats.avgOverallScore.toFixed(1)}
+                </p>
+              </div>
+              <BarChart3 className="w-10 h-10 text-blue-600" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="glass rounded-lg p-6">
+        <div className="flex gap-4 border-b mb-6">
+          <button
+            onClick={() => setActiveTab('pending')}
+            className={`pb-4 px-4 font-semibold transition-colors ${
+              activeTab === 'pending'
+                ? 'border-b-2 border-blue-600 text-blue-600'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            Pending Review ({stats?.totalPending || 0})
+          </button>
+          <button
+            onClick={() => setActiveTab('reviewed')}
+            className={`pb-4 px-4 font-semibold transition-colors ${
+              activeTab === 'reviewed'
+                ? 'border-b-2 border-blue-600 text-blue-600'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            Reviewed ({(stats?.totalApproved || 0) + (stats?.totalRejected || 0)})
+          </button>
+        </div>
+
+        {interviews.length === 0 ? (
+          <div className="text-center py-12">
+            <p className="text-gray-600">No interviews to display</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {interviews.map((interview) => (
+              <div key={interview._id} className="border rounded-lg p-4 hover:bg-gray-50">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <div>
+                      <h3 className="font-semibold text-lg">{interview.userId.name}</h3>
+                      <p className="text-gray-600 text-sm">{interview.userId.email}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`px-3 py-1 rounded-full text-sm flex items-center gap-2 ${getStatusBadge(interview.adminReview.status)}`}>
+                      {getStatusIcon(interview.adminReview.status)}
+                      {interview.adminReview.status.charAt(0).toUpperCase() +
+                        interview.adminReview.status.slice(1)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                  <div>
+                    <p className="text-gray-600 text-sm">Role</p>
+                    <p className="font-semibold">{interview.role}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600 text-sm">Difficulty</p>
+                    <p className="font-semibold">{interview.difficulty}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600 text-sm">Overall Score</p>
+                    <p className="font-semibold text-lg">{interview.overallScore}/100</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600 text-sm">Date</p>
+                    <p className="font-semibold">
+                      {new Date(interview.createdAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                </div>
+
+                {interview.adminReview.feedback && (
+                  <div className="mb-4 p-3 bg-gray-100 rounded">
+                    <p className="text-sm text-gray-600 font-semibold mb-1">Feedback:</p>
+                    <p className="text-gray-800">{interview.adminReview.feedback}</p>
+                  </div>
+                )}
+
+                <button
+                  onClick={() => handleOpenReview(interview)}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded transition-colors"
+                >
+                  {activeTab === 'pending' ? 'Review' : 'View Details'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Review Modal */}
+      {showReviewModal && selectedInterview && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg max-w-md w-full p-6">
+            <h2 className="text-2xl font-bold mb-4">
+              {selectedInterview.adminReview.status === 'pending'
+                ? 'Review Interview'
+                : 'Interview Details'}
+            </h2>
+
+            <div className="space-y-4 mb-6">
+              <div>
+                <p className="text-gray-600 text-sm">Candidate</p>
+                <p className="font-semibold">{selectedInterview.userId.name}</p>
+              </div>
+              <div>
+                <p className="text-gray-600 text-sm">Email</p>
+                <p className="font-semibold">{selectedInterview.userId.email}</p>
+              </div>
+              <div>
+                <p className="text-gray-600 text-sm">Role</p>
+                <p className="font-semibold">{selectedInterview.role}</p>
+              </div>
+              <div>
+                <p className="text-gray-600 text-sm">Overall Score</p>
+                <p className="text-2xl font-bold text-blue-600">
+                  {selectedInterview.overallScore}/100
+                </p>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold mb-2">
+                  {selectedInterview.adminReview.status === 'pending'
+                    ? 'Add Feedback (Optional)'
+                    : 'Feedback'}
+                </label>
+                <textarea
+                  value={feedback}
+                  onChange={(e) => setFeedback(e.target.value)}
+                  disabled={selectedInterview.adminReview.status !== 'pending'}
+                  className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+                  rows={4}
+                  placeholder="Enter feedback for the candidate..."
+                />
+              </div>
+            </div>
+
+            {selectedInterview.adminReview.status === 'pending' && (
+              <div className="flex gap-3">
+                <button
+                  onClick={() => handleMarkInterview('rejected')}
+                  className="flex-1 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded transition-colors"
+                >
+                  Reject
+                </button>
+                <button
+                  onClick={() => handleMarkInterview('approved')}
+                  className="flex-1 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded transition-colors"
+                >
+                  Approve
+                </button>
+              </div>
+            )}
+
+            <button
+              onClick={() => {
+                setShowReviewModal(false)
+                setFeedback('')
+              }}
+              className="w-full mt-3 bg-gray-300 hover:bg-gray-400 text-gray-900 px-4 py-2 rounded transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default AdminPage
